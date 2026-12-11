@@ -1,0 +1,111 @@
+
+name: Build ath9k_htc modules
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: Kernel source branch
+        required: true
+        default: ksunext-susfs-6.12.92
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential flex git \
+            libelf-dev libssl-dev clang lld llvm \
+            binutils-aarch64-linux-gnu python3 rsync kmod
+
+      - name: Clone kernel source
+        env:
+          KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+        run: |
+          git clone --depth=1 \
+            --branch "$KERNEL_BRANCH" \
+            https://github.com/asdfmonster261/heybooboo-kernel.git kernel
+
+          cd kernel
+          echo "SOURCE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Configure ARM64 kernel
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export LLVM=1
+
+          make O=out gki_defconfig
+
+          ./scripts/config --file out/.config \
+            --enable MODULES \
+            --module CFG80211 \
+            --module MAC80211 \
+            --enable USB \
+            --module RFKILL \
+            --module ATH_COMMON \
+            --module ATH9K_HW \
+            --module ATH9K_COMMON \
+            --module ATH9K_HTC
+
+          make O=out olddefconfig
+
+          echo "=== Kernel release ==="
+          make O=out kernelrelease
+
+          echo "=== Wireless configuration ==="
+          grep -E 'CONFIG_(MODULES|MODVERSIONS|CFG80211|MAC80211|USB|RFKILL|ATH_COMMON|ATH9K_HTC|ATH9K_HW|ATH9K_COMMON)=' out/.config || true
+
+      - name: Build Atheros modules
+        working-directory: kernel
+        env:
+          ARCH: arm64
+          LLVM: "1"
+          KBUILD_MODPOST_WARN: "1"
+        run: |
+          make O=out modules_prepare
+
+          make O=out \
+            M=drivers/net/wireless/ath \
+            modules -j"$(nproc)" \
+            KBUILD_MODPOST_WARN=1
+
+      - name: Collect modules
+        working-directory: kernel
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+
+          for module in ath ath9k_hw ath9k_common ath9k_htc; do
+            file=$(find . -type f -name "$module.ko" \
+  -not -path './artifacts/*' -print -quit)
+
+            if [ -z "$file" ]; then
+              echo "ERROR: $module.ko not found"
+              find . -type f -name '*.ko'
+              exit 1
+            fi
+
+            cp "$file" "$GITHUB_WORKSPACE/artifacts/"
+          done
+
+          for file in "$GITHUB_WORKSPACE"/artifacts/*.ko; do
+            echo "=== $(basename "$file") ==="
+            llvm-readelf -h "$file" | grep -E 'Class:|Machine:'
+            modinfo "$file" | grep -E '^(name|vermagic|depends):' || true
+          done
+
+      - name: Upload modules
+        uses: actions/upload-artifact@v4
+        with:
+          name: ath9k-htc-android16-arm64
+          path: artifacts/*.ko
+          if-no-files-found: error
+          retention-days: 14
