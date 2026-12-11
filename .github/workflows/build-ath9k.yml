@@ -66,13 +66,14 @@ jobs:
           ARCH: arm64
           LLVM: "1"
           KBUILD_MODPOST_WARN: "1"
+        
         run: |
           make O=out modules_prepare
 
           make O=out \
-            M=drivers/net/wireless/ath \
-            modules -j"$(nproc)" \
-            KBUILD_MODPOST_WARN=1
+            -j"$(nproc)" \
+            drivers/net/wireless/ath/
+
 
       - name: Collect modules
         working-directory: kernel
