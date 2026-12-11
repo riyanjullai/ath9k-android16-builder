@@ -84,8 +84,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
 
           for module in ath ath9k_hw ath9k_common ath9k_htc; do
-            file=$(find . -type f -name "$module.ko" \
-            -not -path './artifacts/*' -print -quit)
+                        file=$(find . -type f -name "$module.ko" -not -path './artifacts/*' -print -quit)
 
             if [ -z "$file" ]; then
               echo "ERROR: $module.ko not found"
