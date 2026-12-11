@@ -22,9 +22,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bc bison build-essential flex git \
-            libelf-dev libssl-dev clang lld llvm \
-            binutils-aarch64-linux-gnu python3 rsync kmod
+  bc bison build-essential flex git \
+  libelf-dev libdw-dev zlib1g-dev libssl-dev clang lld llvm \
+  binutils-aarch64-linux-gnu python3 rsync kmod
 
       - name: Clone kernel source
         env:
